@@ -1,0 +1,186 @@
+{% extends "kanban/layout.html" %}
+
+{% block body %}
+<div class="container-fluid p-4 bg-light min-vh-100">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 fw-bold m-0 text-dark">Production Analytics: {{ board.title }}</h1>
+            <p class="text-muted small mb-0">Real-time manufacturing monitoring and KPI tracking</p>
+        </div>
+        <a href="{% url 'board' board.id %}" class="btn btn-outline-dark rounded-pill px-4 fw-bold">
+            ← Back to Matrix
+        </a>
+    </div>
+
+    <div class="row g-4 mb-4 text-center">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm p-3 border-start border-danger border-5">
+                <small class="text-danger fw-bold text-uppercase">Overdue (Késés)</small>
+                <h2 class="fw-bold text-danger m-0">{{ stats.late_count }}</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm p-3 border-start border-warning border-5">
+                <small class="text-warning fw-bold text-uppercase">Due Today (Mai)</small>
+                <h2 class="fw-bold text-warning m-0">{{ stats.today_count }}</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm p-3 border-start border-primary border-5">
+                <small class="text-primary fw-bold text-uppercase">Total Active Orders</small>
+                <h2 class="fw-bold text-primary m-0">{{ stats.total }}</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm p-3 border-start border-success border-5">
+                <small class="text-success fw-bold text-uppercase">Efficiency</small>
+                <h2 class="fw-bold text-success m-0">{{ stats.efficiency }}%</h2>
+                <div class="progress mt-2" style="height: 6px;">
+                    <div class="progress-bar bg-success" style="width: {{ stats.efficiency }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm p-4 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold m-0 text-danger">⚠️ Critical Overdue Orders</h5>
+                    <span class="badge bg-danger rounded-pill">{{ stats.late_count }} delayed</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead class="table-light text-muted">
+                            <tr class="small">
+                                <th>Order Number</th>
+                                <th>Material</th>
+                                <th>Machine</th>
+                                <th>Deadline</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for card in late_orders %}
+                            <tr>
+                                <td class="fw-bold text-primary">{{ card.order_number }}</td>
+                                <td class="small">{{ card.material_number }}</td>
+                                <td><span class="badge bg-light text-dark border">{{ card.row.title }}</span></td>
+                                <td class="text-danger fw-bold small">{{ card.deadline|date:"Y-m-d" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center p-4 text-muted">No late orders. System optimized. ✅</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm p-4 h-100">
+                <h5 class="fw-bold mb-3">Priority Distribution</h5>
+                <canvas id="priorityChart" style="max-height: 250px;"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm p-4 mb-4">
+        <h5 class="fw-bold mb-4">Resource Capacity & Load Status</h5>
+        <div class="row">
+            {% for machine in machine_load %}
+            <div class="col-md-6 mb-3">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="fw-bold text-dark small">{{ machine.title }}</span>
+                    <span class="small {% if machine.percent > 100 %}text-danger fw-bold{% else %}text-muted{% endif %}">
+                        {{ machine.qty }} / {{ machine.capacity }} units ({{ machine.percent }}%)
+                    </span>
+                </div>
+                <div class="progress" style="height: 12px; background-color: #eee; border-radius: 6px;">
+                    <div class="progress-bar {% if machine.percent > 100 %}bg-danger animate-pulse{% else %}bg-success{% endif %}" 
+                         role="progressbar" 
+                         style="width: {{ machine.percent }}%;" 
+                         aria-valuenow="{{ machine.percent }}" aria-valuemin="0" aria-valuemax="100">
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-7">
+            <div class="card border-0 shadow-sm p-4">
+                <h5 class="fw-bold mb-3 text-muted">Workload by Station (Units)</h5>
+                <canvas id="workloadChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="col-md-5">
+            <div class="card border-0 shadow-sm p-4 h-100">
+                <h5 class="fw-bold mb-3 text-muted">Recent System Activity</h5>
+                <div class="table-responsive" style="max-height: 350px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle">
+                        <tbody class="small">
+                            {% for log in logs %}
+                            <tr>
+                                <td class="fw-bold text-dark">{{ log.user.username }}</td>
+                                <td>{{ log.message }}</td>
+                                <td class="text-muted" style="font-size: 0.7rem;">{{ log.timestamp|date:"H:i" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td class="text-center p-3">No logs recorded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ workload_json|json_script:"workload-data" }}
+{{ priority_json|json_script:"priority-data" }}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // Get parsed data from Django json_script
+    const workloadRaw = JSON.parse(document.getElementById('workload-data').textContent);
+    const prioritiesRaw = JSON.parse(document.getElementById('priority-data').textContent);
+
+    // 1. Workload Bar Chart
+    new Chart(document.getElementById('workloadChart'), {
+        type: 'bar',
+        data: {
+            labels: workloadRaw.map(d => d.title),
+            datasets: [{
+                label: 'Units',
+                data: workloadRaw.map(d => d.current_qty || 0),
+                backgroundColor: '#3b82f6',
+                borderRadius: 5
+            }]
+        },
+        options: { 
+            responsive: true, 
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    // 2. Priority Doughnut Chart
+    new Chart(document.getElementById('priorityChart'), {
+        type: 'doughnut',
+        data: {
+            labels: prioritiesRaw.map(d => d.priority),
+            datasets: [{
+                data: prioritiesRaw.map(d => d.count),
+                backgroundColor: ['#ef4444', '#f59e0b', '#10b981', '#3b82f6']
+            }]
+        },
+        options: { 
+            responsive: true, 
+            cutout: '75%',
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } }
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,228 @@
+{% extends "kanban/layout.html" %}
+
+{% block body %}
+{% csrf_token %}
+
+<style>
+    :root {
+        --abas-green: #10b981;
+        --abas-dark: #1f2937;
+        --border-color: #d1d5db;
+        --bg-color: #f3f4f6;
+    }
+
+    body { background-color: var(--bg-color); font-family: 'Inter', sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; margin: 0; }
+
+    /* NAVBAR */
+    .erp-navbar {
+        background-color: var(--abas-dark); padding: 10px 30px; color: white;
+        display: flex; justify-content: space-between; align-items: center;
+        border-bottom: 5px solid var(--abas-green); z-index: 1000;
+    }
+    .erp-brand { display: flex; align-items: center; gap: 12px; font-size: 1.3rem; font-weight: 900; }
+    .nav-links-group { display: flex; align-items: center; gap: 10px; }
+    .nav-btn { color: white; text-decoration: none; padding: 6px 15px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; border: 1px solid #4b5563; transition: 0.2s; background: transparent; }
+    .nav-btn:hover, .nav-btn.active { background: #4b5563; border-color: var(--abas-green); }
+    .logout-link { color: #f87171; text-decoration: none; font-weight: bold; font-size: 0.85rem; padding: 5px 12px; border: 1px solid #f87171; border-radius: 20px; margin-left: 15px; }
+
+    /* LAYOUT */
+    .main-wrapper { display: flex; flex: 1; overflow: hidden; }
+
+    /* SIDEBAR (COMMENTS) */
+    .sidebar-comments { width: 320px; background: white; border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 20px; }
+    .comment-list { flex: 1; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb; margin: 15px 0; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
+    .comment-item { background: white; border: 1px solid #eee; padding: 10px; border-radius: 6px; font-size: 0.85rem; border-left: 3px solid var(--abas-green); }
+
+    /* CONTENT AREA */
+    .content-area { flex: 1; overflow-y: auto; padding: 30px; }
+    .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 25px; }
+
+    /* BOARD CARDS */
+    .board-card {
+        background: white; border: 1px solid var(--border-color); border-radius: 12px;
+        padding: 25px; position: relative; transition: 0.3s; text-decoration: none; color: inherit;
+        display: flex; flex-direction: column; min-height: 250px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+    .board-card:hover { transform: translateY(-5px); border-color: var(--abas-green); box-shadow: 0 12px 24px rgba(0,0,0,0.1); }
+    .board-accent { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--abas-green); border-radius: 12px 0 0 12px; }
+    
+    .delete-card-trigger { 
+        position: absolute; top: 15px; right: 15px; background: #fee2e2; border: none; 
+        color: #ef4444; width: 32px; height: 32px; border-radius: 50%; display: flex; 
+        align-items: center; justify-content: center; font-size: 14px; opacity: 0; transition: 0.2s;
+        cursor: pointer;
+    }
+    .board-card:hover .delete-card-trigger { opacity: 1; }
+    .delete-card-trigger:hover { background: #ef4444; color: white; }
+
+    /* ACTIONS SECTION */
+    .board-actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+    
+    .btn-action-main { background: #f8fafc; color: var(--abas-green); text-align: center; padding: 10px; border-radius: 10px; font-weight: 800; border: 1px solid #e2e8f0; transition: 0.2s; text-decoration: none; }
+    .btn-action-main:hover { background: var(--abas-green); color: white; border-color: var(--abas-green); }
+
+    .btn-action-dash { background: white; color: #3b82f6; text-align: center; padding: 8px; border-radius: 10px; font-weight: 700; border: 1px solid #dbeafe; transition: 0.2s; text-decoration: none; font-size: 0.85rem; }
+    .btn-action-dash:hover { background: #eff6ff; border-color: #3b82f6; }
+
+    /* MOBILE RESPONSIVE FIXES FOR INDEX */
+    @media (max-width: 768px) {
+        body { height: auto !important; overflow-y: auto !important; }
+        .erp-navbar { flex-direction: column; gap: 10px; padding: 15px; text-align: center; }
+        .main-wrapper { flex-direction: column; overflow: visible !important; }
+        .sidebar-comments { width: 100%; border-right: none; border-bottom: 2px solid var(--border-color); padding: 15px; }
+        .comment-list { max-height: 250px; overflow-y: auto; } 
+        .content-area { overflow-y: visible; padding: 15px; }
+        .board-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+<div class="main-wrapper">
+    <aside class="sidebar-comments">
+        <h5 class="fw-bold mb-0">System Comments</h5>
+        <div class="comment-list">
+            {% for a in announcements %}
+                <div class="comment-item">
+                    <div class="small text-muted fw-bold mb-1">{{ a.author.username }} - {{ a.timestamp|date:"Y-m-d H:i" }}</div>
+                    <div>{{ a.content }}</div>
+                </div>
+            {% empty %}
+                <div class="text-muted small text-center mt-3">No system announcements yet.</div>
+            {% endfor %}
+        </div>
+        <button class="btn btn-dark w-100 fw-bold rounded-pill py-2" onclick="makeAnnouncement()">Make new comment</button>
+    </aside>
+
+    <main class="content-area">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="h3 fw-bold m-0">Project Management</h2>
+            <button class="btn btn-success fw-bold rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#newBoardModal">+ New Board</button>
+        </div>
+
+        <div class="board-grid">
+            {% for board in boards %}
+            <div class="board-card" id="board-card-{{ board.id }}">
+                <div class="board-accent"></div>
+                
+                <button type="button" class="delete-card-trigger" 
+                        onclick="event.stopPropagation(); initDelete(this)"
+                        data-id="{{ board.id }}" 
+                        data-title="{{ board.title }}">
+                        🗑
+                </button>
+                
+                <div class="h5 fw-bold mb-1">{{ board.title }}</div>
+                <div class="small text-muted">📅 Created: {{ board.created_at|date:"Y-m-d" }}</div>
+                
+                <div class="board-actions">
+                    <a href="{% url 'board' board.id %}" class="btn-action-main">Enter Workspace ➔</a>
+                    
+                    <a href="{% url 'dashboard' board.id %}" class="btn-action-dash">📊 View Dashboard</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+</div>
+
+<div class="modal fade" id="deleteBoardModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+            <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold text-danger">Delete Workspace</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body p-4">
+                <p>Delete <b id="del-name"></b>? This is permanent.</p>
+                <input type="password" id="del-password" class="form-control" placeholder="Account Password">
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0">
+                <button type="button" class="btn btn-danger rounded-pill px-5 fw-bold" onclick="executeDelete()">Confirm Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="newBoardModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{% url 'create_board' %}" method="POST" class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+            {% csrf_token %}
+            <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold">New Project</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body p-4">
+                <input type="text" name="title" class="form-control" placeholder="Project Name" required>
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0">
+                <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold">Initialize</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    // --- ANNOUNCEMENT LOGIC ---
+    function makeAnnouncement() {
+        const text = prompt("Enter your new system announcement/comment:");
+        if (!text || text.trim() === "") return;
+
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        fetch('/api/announcement', {
+            method: 'POST',
+            body: JSON.stringify({ content: text }),
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            }
+        }).then(response => {
+            if (response.ok) {
+                window.location.reload(); 
+            } else {
+                alert("Error saving announcement.");
+            }
+        });
+    }
+
+    // --- BOARD DELETION LOGIC ---
+    let activeDeleteId = null;
+    let deleteModalInstance = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const modalEl = document.getElementById('deleteBoardModal');
+        if (modalEl) {
+            deleteModalInstance = new bootstrap.Modal(modalEl);
+        }
+    });
+
+    function initDelete(btn) {
+        activeDeleteId = btn.getAttribute('data-id');
+        const boardTitle = btn.getAttribute('data-title');
+        document.getElementById('del-name').innerText = boardTitle;
+        document.getElementById('del-password').value = '';
+        if (deleteModalInstance) {
+            deleteModalInstance.show();
+        }
+    }
+
+    function executeDelete() {
+        const passwordField = document.getElementById('del-password');
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        if (!passwordField.value) {
+            alert("Enter password first!");
+            return;
+        }
+        const formData = new FormData();
+        formData.append('password', passwordField.value);
+        fetch(`/api/board/${activeDeleteId}/delete`, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-CSRFToken': csrfToken }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                const card = document.getElementById(`board-card-${activeDeleteId}`);
+                if (card) card.remove();
+                deleteModalInstance.hide();
+            } else {
+                alert(data.message);
+            }
+        });
+    }
+</script>
+{% endblock %}

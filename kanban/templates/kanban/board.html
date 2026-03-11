@@ -1,0 +1,684 @@
+{% extends "kanban/layout.html" %}
+
+{% block body %}
+<link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
+
+<style>
+    :root {
+        --abas-green: #10b981;
+        --abas-dark: #1f2937;
+        --border-color: #d1d5db;
+        --grid-line: #e5e7eb;
+    }
+
+    body, html { 
+        margin: 0 !important; padding: 0 !important; 
+        width: 100%; height: 100%; overflow: hidden; 
+        background-color: #f3f4f6; font-family: 'Inter', sans-serif;
+    }
+
+    .kanban-row { display: flex; border-bottom: 2px solid #dee2e6; min-height: 120px; }
+    .row-header { width: 180px; background-color: #343a40; color: white; display: flex; align-items: center; justify-content: center; padding: 15px; text-align: center; flex-shrink: 0; }
+    .row-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; text-transform: uppercase; font-size: clamp(1rem, 2vh, 1.5rem); }
+    .row-cells { display: flex; flex-grow: 1; }   
+
+    /* Tools bar */
+    .tools-bar { background: white; padding: 10px 25px; border-bottom: 4px solid var(--abas-green); display: flex; justify-content: space-between; align-items: center; height: 80px; }
+    .search-input { border-radius: 30px; padding: 8px 15px 8px 40px; border: 2px solid var(--border-color); width: 350px; transition: 0.2s; }
+    .search-input:focus { border-color: var(--abas-green); outline: none; box-shadow: 0 0 10px rgba(16,185,129,0.2); }
+
+    /* Matrix container */
+    .matrix-container { width: 100vw; height: calc(100vh - 170px); overflow: auto !important; position: relative; background: #fff; }
+    .matrix-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: max-content; }
+
+    /* Headers */
+    .matrix-header { position: sticky; top: 0; z-index: 100; background-color: var(--abas-dark) !important; color: white; padding: 15px; text-align: center; width: 500px; border-bottom: 5px solid var(--abas-green); border-right: 1px solid #4b5563; }
+    .sticky-corner { position: sticky; left: 0; top: 0; z-index: 200; background-color: var(--abas-dark) !important; color: white; border-right: 3px solid var(--abas-green); border-bottom: 5px solid var(--abas-green); }
+    .shift-header-label { position: sticky; top: 0; z-index: 150; background-color: #f1f5f9 !important; color: var(--abas-dark) !important; font-size: 0.75rem; font-weight: 800; text-align: center; border-bottom: 5px solid var(--abas-green) !important; border-right: 1px solid #cbd5e1 !important; }
+
+    /* Fixed columns */
+    .col-wc { position: sticky; left: 0; z-index: 90; width: 180px; min-width: 180px; background: var(--abas-dark) !important; border-right: 4px solid var(--abas-green); border-bottom: 1px solid #4b5563; padding: 0 !important; vertical-align: middle !important; }
+    .col-de { position: sticky; left: 140px; z-index: 80; width: 85px; min-width: 85px; background: #f8fafc !important; border-right: 1px solid #ddd; border-bottom: 1px solid #eee; vertical-align: top; }
+    .col-du { position: sticky; left: 225px; z-index: 80; width: 85px; min-width: 85px; background: #f8fafc !important; border-right: 1px solid #ddd; border-bottom: 1px solid #eee; vertical-align: top; }
+    .col-ej { position: sticky; left: 310px; z-index: 80; width: 85px; min-width: 85px; background: #f8fafc !important; border-right: 3px solid var(--abas-green); border-bottom: 1px solid #eee; vertical-align: top; }
+
+    /* Work center badges */
+    .wc-container { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; padding: 15px 5px; min-height: 120px; height: 100%; }
+    .wc-badge { background: #111827; color: var(--abas-green); border: 1px solid var(--abas-green); padding: 8px 10px; border-radius: 6px; font-size: 0.9rem; font-weight: 800; width: 90%; word-break: break-word; text-align: center; text-transform: uppercase; box-shadow: 0 2px 4px rgba(0,0,0,0.3) }
+    .wc-add-btn { background: #4b5563; color: #9ca3af; border: 1px dashed #6b7280; border-radius: 4px; padding: 2px 0; width: 95%; cursor: pointer; font-size: 0.7rem; font-weight: bold; text-align: center; transition: 0.2s; }
+    .wc-add-btn:hover { background: var(--abas-green); color: white; border-color: var(--abas-green); }
+
+    .shift-textarea { width: 100%; height: 100%; min-height: 120px; border: none; background: transparent; font-size: 0.7rem; font-weight: 600; resize: none; text-align: center; padding: 5px; color: #334155; }
+    .shift-textarea:focus { outline: 1px solid var(--abas-green); background: white; }
+
+    /* Cells & Drag-over */
+    .matrix-cell { border-right: 1px solid var(--grid-line); border-bottom: 1px solid var(--grid-line); padding: 12px; vertical-align: top; width: 500px; min-width: 500px; background: white; transition: all 0.2s ease; }
+    .drag-over { background-color: #d1fae5 !important; border: 2px dashed var(--abas-green) !important; box-shadow: inset 0 0 20px rgba(16, 185, 129, 0.2); }
+    .card-container { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; min-height: 120px; width: 100%; }
+    
+    /* Kanban card */
+    .kanban-card { background: white; border: 1px solid var(--border-color); border-radius: 10px; width: 100%; min-height: 185px; display: flex; flex-direction: column; cursor: grab; position: relative; box-shadow: 0 4px 6px rgba(0,0,0,0.05); z-index: 10; transition: all 0.2s ease; overflow: hidden; }
+    .kanban-card:hover { border-color: var(--abas-green); transform: translateY(-3px); box-shadow: 0 8px 15px rgba(0,0,0,0.1); }
+    .kanban-card.dragging { opacity: 0.6; transform: scale(0.95); cursor: grabbing; border: 2px solid var(--abas-green); }
+    
+    /* Highlight for bulk selection */
+    .kanban-card.selected-for-print { border: 3px solid var(--abas-green) !important; box-shadow: 0 0 20px rgba(16, 185, 129, 0.4) !important; transform: scale(0.97); background-color: #f0fdf4 !important; }
+
+    .card-priority-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }
+
+    /* Barcode */
+    .barcode-display { font-family: 'Libre Barcode 39 Text', cursive; font-size: 46px; line-height: 0.7; color: var(--abas-dark); margin: 8px 0; text-align: center; }
+
+    /* Copy buttons */
+    .copy-btn { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #d1d5db; background: #f9fafb; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; color: var(--abas-dark); }
+    .copy-btn:hover { background: var(--abas-green); color: white; border-color: var(--abas-green); }
+
+    .qty-badge { background: #fbbf24; font-weight: 900; padding: 6px 10px; font-size: 0.85rem; color: #000; border-radius: 8px 0 0 0; }
+    .deadline-label { font-weight: 800; color: #ef4444; font-size: 0.8rem; padding: 6px; }
+
+    /* Hide the old tiny checkbox entirely */
+    .card-cb { display: none !important; }
+
+    /* Preview styles */
+    .preview-wrapper { background: #f8fafc; border-radius: 12px; padding: 20px; border: 2px dashed #cbd5e1; display: flex; align-items: center; justify-content: center; min-height: 350px; }
+    .preview-card { width: 100%; max-width: 450px; min-height: 250px; pointer-events: none; box-shadow: 0 15px 25px rgba(0,0,0,0.15); transform: scale(1.15); transform-origin: center center; }
+    .preview-card .barcode-display { font-size: 64px !important; margin: 15px 0 !important; }
+    .preview-card .fw-bold { font-size: 1.2rem !important; }
+    .preview-card .deadline-label { font-size: 1rem !important; }
+    .preview-card .qty-badge { font-size: 1.1rem !important; }
+
+    .matrix-container::-webkit-scrollbar { height: 16px; width: 16px; }
+    .matrix-container::-webkit-scrollbar-thumb { background: var(--abas-green); border-radius: 10px; border: 4px solid white; }
+
+    /* MOBILE RESPONSIVE FIXES FOR BOARD */
+    @media (max-width: 1200px) {
+        .tools-bar { flex-direction: column; height: auto !important; padding: 15px; gap: 15px; align-items: stretch; }
+        .tools-bar .d-flex { flex-wrap: wrap; justify-content: center; width: 100%; }
+        .search-input { width: 100%; max-width: none; }
+        .matrix-container { height: calc(100vh - 250px); } 
+    }
+</style>
+
+<div class="tools-bar shadow-sm px-4">
+    <div class="d-flex align-items-center gap-4">
+        <h1 class="h5 fw-bold m-0">Production Control Matrix</h1>
+        <div style="position: relative;">
+            <span style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%);">🔍</span>
+            <input type="text" id="matrixSearch" class="search-input" placeholder="Search Order or Material..." onkeyup="filterCards()">
+        </div>
+        
+        <select id="priorityFilter" class="form-select border-2" style="width: 180px; border-radius: 30px;" onchange="filterCards()">
+            <option value="ALL">All Priorities</option>
+            <option value="HIGH">High Only</option>
+            <option value="MEDIUM">Medium Only</option>
+            <option value="LOW">Low Only</option>
+        </select>
+    </div>
+    
+    <div class="d-flex gap-2">
+        <button id="selectModeBtn" class="btn btn-outline-primary fw-bold px-3" onclick="toggleSelectionMode()">☑️ Select Cards</button>
+        <button id="printBtn" class="btn btn-warning fw-bold px-3 d-none" onclick="printSelectedCards()">🖨️ Print (<span id="selectCount">0</span>)</button>
+        
+        <button class="btn btn-primary fw-bold rounded-pill px-4" onclick="openNewCardModal()">+ New Card 🃏</button>
+        <button class="btn btn-outline-success fw-bold rounded-pill px-4" onclick="toggleShifts()">± Shifts 👨‍🏭🕓</button>
+        <button class="btn btn-success fw-bold rounded-pill px-4" onclick="createColumn()">+ Stage ⚙️</button>
+        <button class="btn btn-dark fw-bold rounded-pill px-4" onclick="createRow()">+ New Row (WC)</button>
+        <a href="{% url 'index' %}" class="btn btn-light border rounded-pill">Back</a>
+    </div>
+</div>
+
+<div class="matrix-container">
+    <table class="matrix-table" id="matrix-table"></table>
+</div>
+
+<div class="modal fade" id="cardModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <form id="cardForm" class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Card Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <input type="hidden" id="modal-col-id" name="column_id">
+                <input type="hidden" id="modal-row-id" name="row_id">
+                
+                <div class="row">
+                    <div class="col-md-5 border-end pe-4">
+                        <div class="row g-3">
+                            <div class="col-6"><label class="small fw-bold">Order Number</label><input type="text" name="order_number" id="inp-order" class="form-control" required oninput="updatePreview()"></div>
+                            <div class="col-6"><label class="small fw-bold">Material Number</label><input type="text" name="material_number" id="inp-mat" class="form-control" required oninput="updatePreview()"></div>
+                            <div class="col-12"><label class="small fw-bold">Description</label><textarea name="description" id="inp-desc" class="form-control" rows="4" oninput="updatePreview()"></textarea></div>
+                            <div class="col-6"><label class="small fw-bold">Priority</label><select name="priority" id="inp-pri" class="form-select" onchange="updatePreview()"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></select></div>
+                            <div class="col-6"><label class="small fw-bold">Quantity</label><input type="number" name="quantity" id="inp-qty" class="form-control" value="1" oninput="updatePreview()"></div>
+                            <div class="col-12"><label class="small fw-bold">Deadline</label><input type="date" name="deadline" id="inp-dead" class="form-control" oninput="updatePreview()"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-7 ps-4 d-flex flex-column">
+                        <label class="small fw-bold mb-2 text-muted">Live Preview</label>
+                        <div class="preview-wrapper flex-grow-1">
+                            <div id="card-preview-container" style="width: 100%; display:flex; justify-content:center;"></div>
+                        </div>
+                        <button type="button" class="btn btn-outline-dark w-100 mt-3 fw-bold" onclick="printCard()">🖨️ Print Card</button>
+                    </div>
+                </div>
+
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0 bg-light mt-3">
+                <button type="button" id="deleteCardBtn" class="btn btn-link text-danger d-none" onclick="deleteCard()">Delete</button>
+                <button type="submit" class="btn btn-success rounded-pill px-5 fw-bold">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{ board.id|json_script:"board-id" }}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const boardId = JSON.parse(document.getElementById('board-id').textContent);
+    const cardModal = new bootstrap.Modal(document.getElementById('cardModal'));
+    let currentEditCardId = null;
+    let showShifts = true;
+    let isSelectionMode = false;
+    let selectedCardsCount = 0;
+
+    // Toggle the selection mode UI
+    function toggleSelectionMode() {
+        isSelectionMode = !isSelectionMode;
+        const btn = document.getElementById('selectModeBtn');
+        const printBtn = document.getElementById('printBtn');
+        
+        if (isSelectionMode) {
+            btn.innerHTML = "❌ Cancel Selection";
+            btn.classList.replace('btn-outline-primary', 'btn-danger');
+            printBtn.classList.remove('d-none');
+            document.body.style.cursor = "cell"; 
+        } else {
+            btn.innerHTML = "☑️ Select Cards";
+            btn.classList.replace('btn-danger', 'btn-outline-primary');
+            printBtn.classList.add('d-none');
+            document.body.style.cursor = "default";
+            clearSelection();
+        }
+    }
+
+    // Handle clicking a card in selection mode
+    function toggleCardSelection(cardId, cardElement) {
+        const cb = cardElement.querySelector('.card-cb');
+        if (!cb) return;
+        
+        cb.checked = !cb.checked; 
+        
+        if (cb.checked) {
+            cardElement.classList.add('selected-for-print');
+            selectedCardsCount++;
+        } else {
+            cardElement.classList.remove('selected-for-print');
+            selectedCardsCount--;
+        }
+        document.getElementById('selectCount').innerText = selectedCardsCount;
+    }
+
+    // Reset everything
+    function clearSelection() {
+        document.querySelectorAll('.card-cb').forEach(cb => cb.checked = false);
+        document.querySelectorAll('.selected-for-print').forEach(el => el.classList.remove('selected-for-print'));
+        selectedCardsCount = 0;
+        document.getElementById('selectCount').innerText = "0";
+    }
+
+    // Global store for printing functionality
+    window.cardDataStore = {};
+
+    document.addEventListener('DOMContentLoaded', loadMatrix);
+
+    function toggleShifts() { 
+        showShifts = !showShifts; 
+        loadMatrix(); 
+    }
+
+    function copyVal(e, txt) {
+        e.stopPropagation();
+        navigator.clipboard.writeText(txt);
+        const btn = e.currentTarget;
+        btn.innerHTML = "✓";
+        btn.style.background = "var(--abas-green)";
+        btn.style.color = "white";
+        setTimeout(() => { btn.innerHTML = "❐"; btn.style.background = ""; btn.style.color = ""; }, 1000);
+    }
+
+    function loadMatrix() {
+        fetch(`/api/board/${boardId}`)
+        .then(r => r.json())
+        .then(data => {
+            const table = document.getElementById('matrix-table');
+            table.innerHTML = ''; 
+
+            let thead = '<thead><tr><th class="sticky-corner" style="height:60px;">Work Center</th>';
+            if (showShifts) {
+                thead += `<th class="shift-header-label" style="left:140px;">AM</th><th class="shift-header-label" style="left:225px;">PM</th><th class="shift-header-label" style="left:310px;">Night</th>`;
+            }
+            data.columns.forEach(col => { thead += `<th class="matrix-header">${col.title}</th>`; });
+            thead += '</tr></thead>';
+            table.innerHTML += thead;
+
+            let tbody = '<tbody>';
+            data.rows.forEach(row => {
+                const wcList = row.title.split(',').map(item => item.trim()).filter(item => item !== '');
+                let wcHtml = '<div class="wc-container">';
+                wcList.forEach(wc => { wcHtml += `<div class="wc-badge">${wc}</div>`; });
+                wcHtml += `<div class="wc-add-btn" onclick="addWcToRow(${row.id}, '${row.title}', this)">+ Add</div></div>`;
+
+                let tr = `<tr><td class="col-wc">${wcHtml}</td>`;
+                if (showShifts) {
+                    tr += `<td class="col-de"><textarea class="shift-textarea" placeholder="Names..."></textarea></td>`;
+                    tr += `<td class="col-du"><textarea class="shift-textarea" placeholder="Names..."></textarea></td>`;
+                    tr += `<td class="col-ej"><textarea class="shift-textarea" placeholder="Names..."></textarea></td>`;
+                }
+                data.columns.forEach(col => {
+                    tr += `<td class="matrix-cell" ondragover="event.preventDefault();" ondragenter="this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="handleDrop(event, ${row.id}, ${col.id})">
+                            <div id="cell-${row.id}-${col.id}" class="card-container"></div>
+                           </td>`;
+                });
+                tbody += tr + '</tr>';
+            });
+            table.innerHTML += tbody + '</tbody>';
+
+            data.cards.forEach(card => {
+                const cell = document.getElementById(`cell-${card.row_id}-${card.column_id}`);
+                if (cell) {
+                    const cardEl = document.createElement('div');
+                    cardEl.className = 'kanban-card';
+                    cardEl.draggable = true;
+                    
+                    cardEl.dataset.search = `${card.order_number} ${card.material_number}`;
+                    cardEl.dataset.priority = card.priority; 
+                    
+                    cardEl.onclick = () => {
+                        if (isSelectionMode) {
+                            toggleCardSelection(card.id, cardEl);
+                        } else {
+                            openEditModal(card.id);
+                        }
+                    };
+
+                    cardEl.ondragstart = (e) => { e.dataTransfer.setData("text/plain", card.id); setTimeout(() => cardEl.classList.add('dragging'), 0); };
+                    cardEl.ondragend = () => { cardEl.classList.remove('dragging'); };
+
+                    cardEl.innerHTML = generateCardHTML(card);
+                    cell.appendChild(cardEl);
+                }
+            });
+            
+            // Re-apply filters if any are active after reload
+            filterCards();
+        });
+    }
+
+    function generateCardHTML(card) {
+        window.cardDataStore[card.id] = card; 
+        let priColor = card.priority==='HIGH'?'#ef4444':card.priority==='MEDIUM'?'#f59e0b':'#10b981';
+        return `
+            <div class="card-priority-bar" style="background:${priColor};"></div>
+            <input type="checkbox" class="card-cb" value="${card.id}" onclick="event.stopPropagation()">
+            <div style="padding:10px 30px 5px 15px; display:flex; flex-direction:column; gap:6px; flex-grow: 1;">
+                <div class="barcode-display">*${card.order_number || '0000'}*</div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-bold" style="font-size:0.9rem; color:var(--abas-dark);">${card.order_number || '-'}</span>
+                    <div class="copy-btn" onclick="copyVal(event, '${card.order_number}')">❐</div>
+                </div>
+                <div style="background:#f0fdf4; border:1px solid #d1fae5; padding:5px; border-radius:6px; display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:0.75rem; color:#065f46; font-weight:700;">MAT: ${card.material_number || '-'}</span>
+                    <div class="copy-btn" style="width:20px; height:20px; font-size:10px;" onclick="copyVal(event, '${card.material_number}')">❐</div>
+                </div>
+                <div style="font-size:0.7rem; color:#6b7280; height:20px; overflow:hidden;">${card.description || ''}</div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #eee; background:#f8fafc; margin-top: auto;">
+                <div class="deadline-label">${card.deadline || '---'}</div>
+                <div class="qty-badge">${card.quantity || 1} PCS</div>
+            </div>
+        `;
+    }
+
+    // Filter logic
+    function filterCards() {
+        const q = document.getElementById('matrixSearch').value.toLowerCase().trim();
+        const priVal = document.getElementById('priorityFilter').value;
+        
+        document.querySelectorAll('.kanban-card').forEach(c => {
+            const matchSearch = c.dataset.search.toLowerCase().includes(q);
+            const matchPriority = (priVal === 'ALL') || (c.dataset.priority === priVal);
+
+            if (matchSearch && matchPriority) {
+                c.style.display = ""; 
+            } else {
+                c.style.display = "none"; 
+            }
+        });
+    }
+
+    function updatePreview() {
+        const previewContainer = document.getElementById('card-preview-container');
+        const cardData = {
+            id: 'preview', 
+            order_number: document.getElementById('inp-order').value,
+            material_number: document.getElementById('inp-mat').value,
+            description: document.getElementById('inp-desc').value,
+            priority: document.getElementById('inp-pri').value,
+            quantity: document.getElementById('inp-qty').value,
+            deadline: document.getElementById('inp-dead').value
+        };
+        previewContainer.innerHTML = `<div class="kanban-card preview-card">${generateCardHTML(cardData)}</div>`;
+        const cb = previewContainer.querySelector('.card-cb');
+        if(cb) cb.style.display = 'none';
+    }
+
+    // BULK PRINT: Dominant Barcode Layout
+    function printSelectedCards() {
+        const checkboxes = document.querySelectorAll('.card-cb:checked');
+        if (checkboxes.length === 0) {
+            alert("No cards selected!");
+            return;
+        }
+
+        let printHtml = '';
+        checkboxes.forEach(cb => {
+            const cardData = window.cardDataStore[cb.value];
+            if(cardData) {
+                printHtml += `
+                    <div class="print-card">
+                        <div class="barcode-section">
+                            <div class="barcode">*${cardData.order_number}*</div>
+                        </div>
+                        <div class="desc-section">
+                            ${cardData.description || '---'}
+                        </div>
+                        <div class="details-section">
+                            <div class="left-col">
+                                <span>O: <span class="val">${cardData.order_number}</span></span>
+                                <span>M: <span class="val">${cardData.material_number}</span></span>
+                            </div>
+                            <div class="right-col">
+                                <span class="qty-text">${cardData.quantity} PCS</span>
+                                <span class="date-text">${cardData.deadline || 'No Date'}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        });
+
+        const printWin = window.open('', '_blank');
+        printWin.document.write(`
+            <html>
+            <head>
+                <title>Bulk Barcode Sheet</title>
+                <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
+                <style>
+                    @page { size: A4 portrait; margin: 10mm; }
+                    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background: white; margin: 0; padding: 0; }
+                    
+                    .print-grid { display: grid; grid-template-columns: repeat(2, 90mm); gap: 6mm 8mm; justify-content: center; }
+                    
+                    .print-card { 
+                        width: 90mm; 
+                        height: 55mm; 
+                        border: 1px solid #000; 
+                        border-radius: 6px; 
+                        padding: 5px 8px; 
+                        display: flex; 
+                        flex-direction: column; 
+                        box-sizing: border-box;
+                        page-break-inside: avoid; 
+                    }
+                    
+                    .barcode-section {
+                        flex-grow: 1;
+                        display: flex;
+                        justify-content: center;
+                        align-items: center;
+                        overflow: hidden;
+                    }
+                    .barcode { 
+                        font-family: 'Libre Barcode 39 Text', cursive; 
+                        font-size: 75px; 
+                        color: #000;
+                        white-space: nowrap; 
+                        line-height: 0.7; 
+                    }
+                    
+                    .desc-section {
+                        text-align: center;
+                        font-size: 13px;
+                        font-weight: bold;
+                        color: #000;
+                        border-top: 1px dashed #999;
+                        border-bottom: 1px dashed #999;
+                        padding: 3px 0;
+                        margin: 3px 0;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                    }
+                    
+                    .details-section { 
+                        display: flex; 
+                        justify-content: space-between; 
+                        align-items: flex-end;
+                        font-size: 10px; 
+                        color: #333;
+                    }
+                    
+                    .left-col { display: flex; flex-direction: column; }
+                    .right-col { display: flex; flex-direction: column; text-align: right; }
+                    
+                    .val { font-weight: 900; font-size: 11px; color: #000; }
+                    .qty-text { font-weight: 900; font-size: 14px; color: #000; }
+                    .date-text { font-weight: bold; font-size: 10px; color: #000; margin-top: 2px; }
+                    
+                    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                </style>
+            </head>
+            <body>
+                <div class="print-grid">
+                    ${printHtml}
+                </div>
+                <script>
+                    window.onload = function() { window.print(); window.close(); }
+                <\/script>
+            </body>
+            </html>
+        `);
+        printWin.document.close();
+        
+        toggleSelectionMode(); 
+    }
+
+    // SINGLE PRINT: Dominant Barcode Layout
+    function printCard() {
+        const cardData = {
+            order_number: document.getElementById('inp-order').value,
+            material_number: document.getElementById('inp-mat').value,
+            description: document.getElementById('inp-desc').value, 
+            quantity: document.getElementById('inp-qty').value,
+            deadline: document.getElementById('inp-dead').value
+        };
+
+        const printWin = window.open('', '_blank', 'width=800,height=600');
+        printWin.document.write(`
+            <html>
+            <head>
+                <title>Print Label - ${cardData.order_number}</title>
+                <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
+                <style>
+                    @page { size: A4 portrait; margin: 10mm; }
+                    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background: white; margin: 0; padding: 0; }
+                    
+                    .print-card { width: 90mm; height: 55mm; border: 1px solid #000; border-radius: 6px; padding: 5px 8px; display: flex; flex-direction: column; box-sizing: border-box; }
+                    .barcode-section { flex-grow: 1; display: flex; justify-content: center; align-items: center; overflow: hidden; }
+                    .barcode { font-family: 'Libre Barcode 39 Text', cursive; font-size: 75px; color: #000; white-space: nowrap; line-height: 0.7; }
+                    .desc-section { text-align: center; font-size: 13px; font-weight: bold; color: #000; border-top: 1px dashed #999; border-bottom: 1px dashed #999; padding: 3px 0; margin: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                    .details-section { display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #333; }
+                    .left-col { display: flex; flex-direction: column; }
+                    .right-col { display: flex; flex-direction: column; text-align: right; }
+                    .val { font-weight: 900; font-size: 11px; color: #000; }
+                    .qty-text { font-weight: 900; font-size: 14px; color: #000; }
+                    .date-text { font-weight: bold; font-size: 10px; color: #000; margin-top: 2px; }
+                    
+                    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                </style>
+            </head>
+            <body>
+                <div style="display: inline-block;">
+                    <div class="print-card">
+                        <div class="barcode-section">
+                            <div class="barcode">*${cardData.order_number}*</div>
+                        </div>
+                        <div class="desc-section">
+                            ${cardData.description || '---'}
+                        </div>
+                        <div class="details-section">
+                            <div class="left-col">
+                                <span>O: <span class="val">${cardData.order_number}</span></span>
+                                <span>M: <span class="val">${cardData.material_number}</span></span>
+                            </div>
+                            <div class="right-col">
+                                <span class="qty-text">${cardData.quantity} PCS</span>
+                                <span class="date-text">${cardData.deadline || 'No Date'}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                    window.onload = function() { window.print(); window.close(); }
+                <\/script>
+            </body>
+            </html>
+        `);
+        printWin.document.close();
+    }
+    
+    // API interactions
+    function addWcToRow(rowId, currentTitle, btnElement) {
+        const newWc = prompt("New Work Center name for this row:");
+        if (!newWc || newWc.trim() === "") return;
+        const updatedTitle = currentTitle ? currentTitle + ", " + newWc.trim() : newWc.trim();
+        const container = btnElement.parentElement;
+        const newBadge = document.createElement('div');
+        newBadge.className = 'wc-badge';
+        newBadge.innerText = newWc.trim();
+        container.insertBefore(newBadge, btnElement);
+        fetch(`/api/board/row/${rowId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ title: updatedTitle }),
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')}
+        }).then(r => {
+            if(!r.ok) alert("Error! The server failed to save the modification.");
+        });
+    }
+
+    function handleDrop(e, rId, cId) {
+        e.preventDefault(); e.currentTarget.classList.remove('drag-over');
+        const cardId = e.dataTransfer.getData("text/plain");
+        if (!cardId) return;
+        fetch(`/api/card/${cardId}/move`, { 
+            method: 'PUT', 
+            body: JSON.stringify({ column_id: cId, row_id: rId }), 
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')} 
+        }).then(() => loadMatrix());
+    }
+
+    function openEditModal(id) {
+        currentEditCardId = id;
+        fetch(`/api/card/${id}`).then(r => r.json()).then(card => {
+            document.getElementById('inp-order').value = card.order_number;
+            document.getElementById('inp-mat').value = card.material_number;
+            document.getElementById('inp-desc').value = card.description;
+            document.getElementById('inp-pri').value = card.priority;
+            document.getElementById('inp-qty').value = card.quantity;
+            document.getElementById('inp-dead').value = card.deadline || ''; 
+            document.getElementById('deleteCardBtn').classList.remove('d-none');
+            updatePreview(); 
+            cardModal.show();
+        });
+    }
+
+    document.getElementById('cardForm').onsubmit = function(e) { 
+        e.preventDefault(); 
+        const data = Object.fromEntries(new FormData(this)); 
+        let url = currentEditCardId ? `/api/card/${currentEditCardId}` : `/api/board/${boardId}/card`; 
+        fetch(url, { 
+            method: currentEditCardId ? 'PUT' : 'POST', 
+            body: JSON.stringify(data), 
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')} 
+        }).then(() => { 
+            cardModal.hide(); 
+            loadMatrix(); 
+        }); 
+    };
+
+    function deleteCard() { 
+        if (confirm("Are you sure you want to delete?")) {
+            fetch(`/api/card/${currentEditCardId}`, { 
+                method: 'DELETE', 
+                headers: {'X-CSRFToken': getCookie('csrftoken')} 
+            }).then(() => { 
+                cardModal.hide(); 
+                loadMatrix(); 
+            }); 
+        }
+    }
+
+    function createColumn() { 
+        const t = prompt("Stage name:"); 
+        if (t) {
+            fetch(`/api/board/${boardId}`, { 
+                method: 'POST', 
+                body: JSON.stringify({ title: t }), 
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')} 
+            }).then(() => loadMatrix()); 
+        }
+    }
+
+    function createRow() { 
+        const t = prompt("Work Center name:"); 
+        if (t) {
+            fetch(`/api/board/${boardId}/row`, { 
+                method: 'POST', 
+                body: JSON.stringify({ title: t }), 
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')} 
+            }).then(() => loadMatrix()); 
+        }
+    }
+
+    function getCookie(n) { 
+        let v = null; 
+        if (document.cookie && document.cookie !== '') { 
+            const c = document.cookie.split(';'); 
+            for (let i = 0; i < c.length; i++) { 
+                const k = c[i].trim(); 
+                if (k.substring(0, n.length + 1) === (n + '=')) { 
+                    v = decodeURIComponent(k.substring(n.length + 1)); 
+                    break; 
+                } 
+            } 
+        } 
+        return v; 
+    }
+
+    // Form reset and modal initialization
+    function openNewCardModal() {
+        currentEditCardId = null; 
+        document.getElementById('cardForm').reset(); 
+        const firstContainer = document.querySelector('.card-container');
+        if (!firstContainer) { alert("Error: Create at least one Work Center and one Stage first!"); return; }
+        const parts = firstContainer.id.split('-');
+        document.getElementById('modal-row-id').value = parts[1];
+        document.getElementById('modal-col-id').value = parts[2];
+        document.getElementById('deleteCardBtn').classList.add('d-none');
+        document.getElementById('card-preview-container').innerHTML = '';
+        cardModal.show();
+    }
+</script>
+{% endblock %}

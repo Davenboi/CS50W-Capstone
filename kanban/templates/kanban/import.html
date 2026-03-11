@@ -1,0 +1,139 @@
+{% extends "kanban/layout.html" %}
+
+{% block body %}
+<div class="container py-5">
+    <div class="row">
+        <div class="card border-0 shadow-sm p-4 mb-4" style="border-radius: 15px; border-left: 5px solid #0d6efd !important;">
+            <h5 class="fw-bold mb-3">System Import Guide 📘</h5>
+    
+        <p class="small text-muted">
+            Use the button below to download the template in the correct format. The system <strong>with a comma (,)</strong> 
+            and <strong>with a semicolon (;)</strong> also handles separated files.
+        </p>
+
+        <div class="bg-light p-3 rounded mb-3">
+            <h6 class="small fw-bold text-dark">How to set the Capacity?</h6>
+            <p class="small text-muted m-0">
+                The <code>row_capacity</code> determines the load capacity of the machine. 
+                <strong>Example:</strong> If the daily capacity of 'CNC-01' is 500 units, enter 500. 
+                If the number of imported cards exceeds this limit, the Dashboard will send a red alert.
+            </p>
+        </div>
+
+        <a href="{% url 'download_sample' %}" class="btn btn-outline-primary btn-sm fw-bold rounded-pill px-4">
+            📥 Download Sample Template (.csv)
+        </a>
+    </div>
+
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm p-4 h-100" style="border-radius: 20px;">
+                <h4 class="fw-bold mb-4">Upload Data 📥</h4>
+                
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Select Target Workspace</label>
+                    <select id="boardSelect" class="form-select border-2">
+                        {% for board in user_boards %}
+                            <option value="{{ board.id }}">{{ board.title }}</option>
+                        {% empty %}
+                            <option disabled selected>No workspaces found!</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-bold">Select CSV File</label>
+                    <input type="file" id="csvFile" class="form-control border-2" accept=".csv">
+                </div>
+
+                <button id="importBtn" onclick="uploadCSV()" class="btn btn-success w-100 fw-bold rounded-pill py-3">
+                    Start Processing 🚀
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<script>
+async function uploadCSV() {
+    // 1. Check if the function even starts
+    console.log("Button clicked, function started.");
+    
+    const fileInput = document.getElementById('csvFile');
+    const boardSelect = document.getElementById('boardSelect');
+    
+    if (!boardSelect || !boardSelect.value) {
+        alert("CRITICAL ERROR: No Workspace selected or ID missing!");
+        return;
+    }
+    const boardId = boardSelect.value;
+
+    if (!fileInput.files[0]) {
+        alert("Please select a CSV file first!");
+        return;
+    }
+
+    const btn = document.getElementById('importBtn');
+    btn.disabled = true;
+    btn.innerText = "Uploading... ⏳";
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+
+    try {
+        console.log("Sending fetch request to: /api/board/" + boardId + "/import");
+        
+        const response = await fetch(`/api/board/${boardId}/import`, {
+            method: 'POST',
+            body: formData,
+            headers: { 
+                'X-CSRFToken': getCookie('csrftoken') 
+            } 
+        });
+
+        const result = await response.json();
+        console.log("Server responded:", result);
+
+        if (result.status === 'ok') {
+            alert("SUCCESS! " + result.count + " cards imported.");
+            window.location.href = `/board/${boardId}/dashboard/`;
+        } else {
+            alert("SERVER ERROR: " + result.message);
+            btn.disabled = false;
+            btn.innerText = "Start Processing 🚀";
+        }
+    } catch (error) {
+        console.error("Fetch failed:", error);
+        alert("NETWORK ERROR: Check your terminal or console (F12)!");
+        btn.disabled = false;
+        btn.innerText = "Start Processing 🚀";
+    }
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+function downloadSampleCSV() {
+    const content = "order_number,material_number,description,priority,quantity,deadline,row_title,row_capacity\nWO-TEST-001,MAT-99,Test Production,HIGH,150,2026-03-25,CNC-1,500";
+    const blob = new Blob([content], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.setAttribute('download', 'nexus_template.csv');
+    a.click();
+}
+</script>
+{% endblock %}
